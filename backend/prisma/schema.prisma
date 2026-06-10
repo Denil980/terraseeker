@@ -1,0 +1,115 @@
+datasource db {
+  provider   = "postgresql"
+  extensions = [postgis, vector]
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+model Profile {
+  id               String          @id @db.Uuid
+  username         String          @unique
+  fullName         String?         @map("full_name")
+  avatarUrl        String?         @map("avatar_url")
+  exploredScore    Int             @default(0) @map("explored_score")
+  countriesVisited String[]        @default([]) @map("countries_visited")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+  itineraries      Itinerary[]
+  communityPosts   CommunityPost[]
+  postLikes        PostLike[]
+
+  @@map("profiles")
+}
+
+model Place {
+  id             String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String
+  description    String?
+  category       String                 // 'nature', 'culture', 'adventure', 'luxury', 'photography'
+  country        String
+  city           String?
+  location       Unsupported("geography(Point, 4326)") // PostGIS Point (lng, lat)
+  embedding      Unsupported("vector(1536)")?           // Vector embedding for AI search
+  rating         Decimal                @default(5.0) @db.Decimal(3, 2)
+  imageUrl       String?                @map("image_url")
+  createdAt      DateTime               @default(now()) @map("created_at")
+  itineraryItems ItineraryItem[]
+
+  @@map("places")
+}
+
+model Itinerary {
+  id          String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String         @map("user_id") @db.Uuid
+  profile     Profile        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  budget      String?        // 'budget', 'moderate', 'luxury'
+  duration    Int            // number of days
+  difficulty  String?        // 'easy', 'moderate', 'challenging'
+  tags        String[]       @default([])
+  isPublic    Boolean        @default(false) @map("is_public")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  days        ItineraryDay[]
+
+  @@map("itineraries")
+}
+
+model ItineraryDay {
+  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  itineraryId String          @map("itinerary_id") @db.Uuid
+  itinerary   Itinerary       @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
+  dayNumber   Int             @map("day_number")
+  theme       String?
+  createdAt   DateTime        @default(now()) @map("created_at")
+  items       ItineraryItem[]
+
+  @@map("itinerary_days")
+}
+
+model ItineraryItem {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dayId           String       @map("day_id") @db.Uuid
+  day             ItineraryDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  placeId         String?      @map("place_id") @db.Uuid
+  place           Place?       @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  startTime       String       @map("start_time") // Store as HH:mm
+  endTime         String?      @map("end_time")   // Store as HH:mm
+  customTitle     String?      @map("custom_title")
+  customNotes     String?      @map("custom_notes")
+  transitMode     String?      @map("transit_mode") // 'walk', 'train', 'drive', 'cycle'
+  transitDuration Int?         @map("transit_duration") // transit duration in minutes
+  sequenceNumber  Int          @map("sequence_number")
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  @@map("itinerary_items")
+}
+
+model CommunityPost {
+  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String     @map("user_id") @db.Uuid
+  profile    Profile    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content    String?
+  imageUrl   String?    @map("image_url")
+  likesCount Int        @default(0) @map("likes_count")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  likes      PostLike[]
+
+  @@map("community_posts")
+}
+
+model PostLike {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId    String        @map("post_id") @db.Uuid
+  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String        @map("user_id") @db.Uuid
+  profile   Profile       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  @@unique([postId, userId])
+  @@map("post_likes")
+}
